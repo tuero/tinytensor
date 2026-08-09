@@ -1469,7 +1469,7 @@ auto zeros_like(const Tensor &tensor, bool requires_grad) -> Tensor {
 auto ones(Shape shape, ScalarType dtype, Device device, bool requires_grad) -> Tensor {
     CHECK_EMPTY_SHAPE(shape);
     CHECK_REQUIRES_GRAD(dtype, requires_grad);
-    return full(Scalar(1, dtype), shape, device);
+    return full(Scalar(1, dtype), shape, device, requires_grad);
 }
 auto ones(Shape shape, const TensorOptions &options) -> Tensor {
     return ones(shape, options.dtype(), options.device(), options.requires_grad());
