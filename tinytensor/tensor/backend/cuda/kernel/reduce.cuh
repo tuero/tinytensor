@@ -84,15 +84,14 @@ __global__ void reduce_all_kernel(const DataInfo<const T> v, DeviceSpan<R> res, 
         __syncthreads();
     }
 
-    // Warp reduction
-    // Since CUDA9, its no longer guaranteed that threads in warp are lockstep, need to sync
-    // NOLINTBEGIN
-    const VIT val_idx1{partial_reduction_val[tid], partial_reduction_idx[tid]};
-    const VIT val_idx2{partial_reduction_val[tid + WARP_SIZE], partial_reduction_idx[tid + WARP_SIZE]};
-    // NOLINTEND
-    VT out_val = op.value()(val_idx1, val_idx2);
-    int out_idx = op.index()(val_idx1, val_idx2);
-    if (threadIdx.x < WARP_SIZE) {
+    // Warp reduction: only the first warp needs to read the remaining 64 elements
+    if (tid < WARP_SIZE) {
+        // NOLINTBEGIN
+        const VIT val_idx1{partial_reduction_val[tid], partial_reduction_idx[tid]};
+        const VIT val_idx2{partial_reduction_val[tid + WARP_SIZE], partial_reduction_idx[tid + WARP_SIZE]};
+        // NOLINTEND
+        VT out_val = op.value()(val_idx1, val_idx2);
+        int out_idx = op.index()(val_idx1, val_idx2);
         for (unsigned int offset = WARP_SIZE / 2; offset > 0; offset /= 2) {
             const VIT out_val_idx{out_val, out_idx};
             // shfl_down_sync not defined for 8/16 bit int
@@ -104,11 +103,11 @@ __global__ void reduce_all_kernel(const DataInfo<const T> v, DeviceSpan<R> res, 
             out_idx = op.index()(curr_val_idx, out_val_idx);
             out_val = op.value()(curr_val_idx, out_val_idx);
         }
-    }
 
-    // Store grid reduction
-    if (tid == 0) {
-        res[static_cast<int>(blockIdx.x)] = static_cast<R>(op.res()({out_val, out_idx}));
+        // Store grid reduction
+        if (tid == 0) {
+            res[static_cast<int>(blockIdx.x)] = static_cast<R>(op.res()({out_val, out_idx}));
+        }
     }
 }
 
